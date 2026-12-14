@@ -11,23 +11,42 @@ spec:
         kind: HelmRepository
         name: prometheus-community
       version: "55.11.0" # "~> 56.6" # 56 tem bug no grafana pra buscar log-volume
+  dependsOn:
+  - name: monitoring-grafana-credentials
   install:
     createNamespace: true
     crds: CreateReplace
     disableWait: false
     remediation:
       retries: -1
+  # From 68.x to 69.x
+  # Since 68.4.0 it is also possible to use crds.upgradeJob.enabled for upgrading the CRDs
+  # Podemos tirar .upgrade a partir da 68.x
+  #
+  # From 72.x to 73.x
+  # This version removes support for deprecated K8s API versions for Ingress resources and associated fields. This version also removes all PodSecurityPolicy resources and global.pspEnabled and global.pspAnnotations fields. The chart now requires a minimum K8s version of 1.25
+  #
+  # From 74.x to 75.x
+  # This version renames objects created under additionalPrometheusRules and additionalPrometheusRulesMap
+  # Nada a fazer: nosso promrules estao no chart monitoring-config, e nao inline
+  #
+  # From 78.x to 79.x
+  # This version removes the default password for the grafana administrator, that in previous versions was set as prom-operator. For users that do not explicitly set an admin password, the value will now be generated randomly
+  # Removido .grafana.adminPassword
   upgrade:
     crds: CreateReplace
     disableWait: false
     remediation:
-      retries: -1
+      retries: -3
   interval: 10m
   timeout: 30m
   releaseName: monitoring
   storageNamespace: monitoring
   targetNamespace: monitoring
   values:
+    crds:
+      upgradeJob:
+        enabled: true
     ###############################################
     prometheusOperator:
       admissionWebhooks:
@@ -223,8 +242,13 @@ spec:
 
     ###############################################
     grafana:
-      adminUsername: admin
-      adminPassword: prom-operator
+      #adminUsername: admin
+      #adminPassword: prom-operator
+      admin:
+        ## Name of the secret. Can be templated.
+        existingSecret: monitoring-grafana-credentials-{{ .Release.Name }}
+        userKey: username
+        passwordKey: password
 
       deploymentStrategy:
         type: Recreate
